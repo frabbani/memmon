@@ -29,6 +29,7 @@ struct S {
   void* addr;
   size_t size;
   uint64_t hash;
+  char* file;
   char* func;
   int line;
 };
@@ -37,8 +38,71 @@ static HashTable allocs = HT_INITIALIZER;
 static int inited = 0;
 static int trace_enabled = 0;
 
+static MM_log_cb log = NULL;
+
+enum log_level_e { log_info = 0, log_warn, log_error, log_trace };
+
+const char* log_level_str(enum log_level_e level) {
+  static const char* const level_strs[] = {"[MEMMON][INFO]", "[MEMMON][WARN]",
+                                           "[MEMMON][ERRO]", "[MEMMON][TRCE]"};
+  return level_strs[level];
+}
+
+static void log_msg(enum log_level_e level, const char* file, const char* func,
+                    int line, const char* fmt, ...) {
+  if (!log) return;
+  if (level == log_trace && !trace_enabled) return;
+
+  const char* level_str = log_level_str(level);
+
+  char str[1024];
+
+  // 1. Write the prefix first
+  int prefix_len = snprintf(str, sizeof(str), "%s[%s:%s:%d] - ", level_str,
+                            file, func, line);
+  if (prefix_len < 0) return;
+
+  // 2. Append the formatted message if space remains in the buffer
+  if ((size_t)prefix_len < sizeof(str)) {
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(str + prefix_len, sizeof(str) - (size_t)prefix_len - 1, fmt,
+              args);
+    str[sizeof(str) - 1] = '\0';
+    va_end(args);
+  }
+
+  log(str);
+}
+
+static void log_internal(enum log_level_e level, const char* fmt, ...) {
+  if (!log) return;
+  if (level == log_trace && !trace_enabled) return;
+
+  const char* level_str = log_level_str(level);
+
+  char str[1024];
+
+  // 1. Write the prefix first
+  int prefix_len = snprintf(str, sizeof(str), "%s ", level_str);
+  if (prefix_len < 0) return;
+
+  // 2. Append the formatted message if space remains in the buffer
+  if ((size_t)prefix_len < sizeof(str)) {
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(str + prefix_len, sizeof(str) - (size_t)prefix_len - 1, fmt,
+              args);
+    str[sizeof(str) - 1] = '\0';
+    va_end(args);
+  }
+
+  log(str);
+}
+
 static void ensure_allocator(void) {
   if (inited) return;
+  log_internal(log_info, "Memory monitor initialized");
   if (ht_setup(&allocs, sizeof(void*), sizeof(struct S), HT_MINIMUM_CAPACITY) ==
       HT_SUCCESS) {
     allocs.hash = fnv1a;
@@ -65,40 +129,10 @@ static char* copy_str(const char* source) {
 
 static void destroy_record(struct S* record) {
   if (record == NULL) return;
+  free(record->file);
+  record->file = NULL;
   free(record->func);
   record->func = NULL;
-}
-
-static MM_log_cb log = NULL;
-
-enum log_level_e { log_info = 0, log_warn, log_error, log_trace };
-
-static void log_msg(enum log_level_e level, const char* file, int line,
-                    const char* fmt, ...) {
-  if (!log) return;
-  if (level == log_trace && !trace_enabled) return;
-
-  static const char* const level_strs[] = {
-      "[MEMMON][INFO]", "[MEMMON][WARN]", "[MEMMON][ERROR]", "[MEMMON][TRACE]"};
-
-  char str[1024];
-
-  // 1. Write the prefix first
-  int prefix_len =
-      snprintf(str, sizeof(str), "%s %s:%d: ", level_strs[level], file, line);
-  if (prefix_len < 0) return;
-
-  // 2. Append the formatted message if space remains in the buffer
-  if ((size_t)prefix_len < sizeof(str)) {
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(str + prefix_len, sizeof(str) - (size_t)prefix_len - 1, fmt,
-              args);
-    str[sizeof(str) - 1] = '\0';
-    va_end(args);
-  }
-
-  log(str);
 }
 
 void MM_init(MM_log_cb log_cb, int enable_trace) {
@@ -107,33 +141,35 @@ void MM_init(MM_log_cb log_cb, int enable_trace) {
   ensure_allocator();
 }
 
-void* MM_new(size_t size, const char* func, int line) {
+void* MM_new(size_t size, const char* file, const char* func, int line) {
   ensure_allocator();
 
   void* ptr = malloc(size);
   if (ptr == NULL) {
-    log_msg(log_error, __FILE__, __LINE__, "Failed to allocate memory");
+    log_msg(log_error, file, func, line, "Failed to allocate memory");
     return NULL;
   }
 
   char* func_copy = copy_str(func);
   if (func_copy == NULL) {
-    log_msg(log_error, __FILE__, __LINE__,
-            "Failed to record function name at %p", ptr);
+    log_msg(log_error, file, func, line, "Failed to record function name at %p",
+            ptr);
     free(ptr);
     return NULL;
   }
 
-  struct S record = {ptr, size, fnv1a(&ptr, sizeof(ptr)), func_copy, line};
+  struct S record = {ptr,       size, fnv1a(&ptr, sizeof(ptr)), copy_str(file),
+                     func_copy, line};
 
   struct S* existing = ht_lookup(&allocs, &ptr);
   if (existing != NULL) {
+    log_msg(log_info, file, func, line, "Pointer %p is already tracked!", ptr);
     destroy_record(existing);
   }
 
   int insert_result = inited ? ht_insert(&allocs, &ptr, &record) : HT_ERROR;
   if (insert_result != HT_INSERTED && insert_result != HT_UPDATED) {
-    log_msg(log_error, __FILE__, __LINE__, "Failed to record allocation at %p",
+    log_msg(log_error, file, func, line, "Failed to record allocation at %p",
             ptr);
     destroy_record(&record);
     free(ptr);
@@ -141,31 +177,31 @@ void* MM_new(size_t size, const char* func, int line) {
   }
 
   if (trace_enabled) {
-    log_msg(log_trace, func, line, "%zu bytes allocated successfully", size);
+    log_msg(log_trace, file, func, line, "%zu bytes allocated", size);
   }
   return ptr;
 }
 
-void MM_free(void* ptr, const char* func, int line) {
+void MM_free(void* ptr, const char* file, const char* func, int line) {
   if (ptr == NULL) return;
   ensure_allocator();
 
   struct S* record = ht_lookup(&allocs, &ptr);
   if (record == NULL) {
-    log_msg(log_warn, func, line, "Attempted to free untracked pointer %p",
-            ptr);
+    log_msg(log_warn, file, func, line,
+            "Attempted to free untracked pointer %p", ptr);
   } else {
     size_t size = record->size;
     destroy_record(record);
     ht_erase(&allocs, &ptr);
-    log_msg(log_trace, func, line, "%zu bytes freed successfully", size);
+    log_msg(log_trace, file, func, line, "%zu bytes freed", size);
     free(ptr);
   }
 }
 
 void MM_log_stats() {
   if (!inited || ht_is_empty(&allocs)) {
-    log_msg(log_info, __FILE__, __LINE__, "No memory leaks detected");
+    log_internal(log_info, "No memory leaks detected");
     return;
   }
 
@@ -173,13 +209,12 @@ void MM_log_stats() {
   for (size_t chain = 0; chain < allocs.capacity; ++chain) {
     for (HTNode* node = allocs.nodes[chain]; node; node = node->next) {
       struct S* record = (struct S*)node->value;
-      log_msg(log_warn, record->func, record->line, "Memory leak: %zu bytes",
-              record->size);
+      log_msg(log_warn, record->file, record->func, record->line,
+              "Memory leak: %zu bytes", record->size);
       total_leaked += record->size;
     }
   }
-  log_msg(log_info, __FILE__, __LINE__, "Total leaked memory: %zu bytes",
-          total_leaked);
+  log_internal(log_info, "Total leaked memory: %zu bytes", total_leaked);
 }
 
 void MM_term(void) {
@@ -191,4 +226,5 @@ void MM_term(void) {
   }
   ht_destroy(&allocs);
   inited = 0;
+  log_internal(log_info, "Memory monitor terminated");
 }

@@ -23,14 +23,14 @@
 typedef void (*MM_log_cb)(const char*);
 
 void MM_init(MM_log_cb log_cb, int enable_trace);
-void* MM_new(size_t size, const char* file, int line);
-void MM_free(void* ptr, const char* file, int line);
+void* MM_new(size_t size, const char* file, const char* func, int line);
+void MM_free(void* ptr, const char* file, const char* func, int line);
 void MM_log_stats(void);
 void MM_term(void);
 
 #ifdef MEMMON
-#define mmnew(size) MM_new(size, __FILE__, __LINE__)
-#define mmfree(ptr) MM_free(ptr, __FILE__, __LINE__)
+#define mmnew(size) MM_new(size, __FILE__, __func__, __LINE__)
+#define mmfree(ptr) MM_free(ptr, __FILE__, __func__, __LINE__)
 #else
 #define mmnew(size) malloc(size)
 #define mmfree(ptr) free(ptr)
