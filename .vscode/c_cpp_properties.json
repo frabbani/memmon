@@ -1,0 +1,28 @@
+{
+  "configurations": [
+    {
+      "name": "MSYS2 - mingw64",
+      "compilerPath": "C:/msys64/mingw64/bin/g++.exe",
+      "cStandard": "c11",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64",
+      "includePath": [
+        "${workspaceFolder}",
+        "${workspaceFolder}/**",
+        "C:/msys64/mingw64/include",
+        "C:/msys64/mingw64/x86_64-w64-mingw32/include",
+        "C:/msys64/mingw64/include/SDL2",
+        "C:/msys64/usr/include"
+      ],
+      "browse": {
+        "path": [
+          "${workspaceFolder}",
+          "C:/msys64/mingw64/include",
+          "C:/msys64/mingw64/include/SDL2"
+        ],
+        "limitSymbolsToIncludedHeaders": true
+      }
+  }
+  ],
+  "version": 4
+}
