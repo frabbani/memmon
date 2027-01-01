@@ -7,12 +7,11 @@
 // Callback function for printing memory monitor log messages
 static void print_func(const char* line) {
 #ifdef MEMMON
-  printf("%s\n", line);
+  printf(" %s\n", line);
 #endif
 }
 
 void simple_test() {
-  printf("---------------\n");
   void* freed = mmnew(128);
   void* leaked = mmnew(256);
   printf("---------------\n");
@@ -27,14 +26,13 @@ void simple_test() {
   // blocks)
   mmfree(leaked);
   MM_log_stats();
-  printf("---------------\n");
 }
 
 void loop_test() {
-  printf("---------------\n");
   int K = 10;
 
   void* ptr_list = mmnew(K * sizeof(void*));
+  printf("---------------\n");
   for (int i = 0; i < K; ++i) {
     ((void**)ptr_list)[i] = mmnew(128);
   }
@@ -46,9 +44,9 @@ void loop_test() {
   printf("---------------\n");
 
   MM_log_stats();
+  printf("---------------\n");
   mmfree(ptr_list);
   MM_log_stats();
-  printf("---------------\n");
 }
 
 int main(int argc, char* argv[]) {
@@ -58,8 +56,12 @@ int main(int argc, char* argv[]) {
   MM_init(print_func, 1);
 
   // Test and log memory usage
-  // simple_test();
+  printf("+++++++++++++++\n");
+  simple_test();
+  printf("+++++++++++++++\n");
+  printf("+++++++++++++++\n");
   loop_test();
+  printf("+++++++++++++++\n");
 
   // Terminate monitor
   MM_term();
