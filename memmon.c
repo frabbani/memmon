@@ -196,12 +196,13 @@ void MM_log_stats() {
     }
   }
   if (used > 0) {
+    int c = 1;
     log_msg(log_info, __func__, "%zu total bytes still in use:", used);
     for (size_t chain = 0; chain < allocs.capacity; ++chain) {
       for (HTNode* node = allocs.nodes[chain]; node; node = node->next) {
         struct record_s* rec = (struct record_s*)node->value;
-        log_msg(log_info, __func__, " * %zu bytes (alloc %s)", rec->size,
-                rec->tag);
+        log_msg(log_info, __func__, " %zu) %zu bytes (alloc %s)", c++,
+                rec->size, rec->tag);
       }
     }
   } else

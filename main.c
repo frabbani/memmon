@@ -19,34 +19,38 @@ void simple_test() {
   // Log memory stats after freeing one block (report leaked block is still
   // allocated)
   mmfree(freed);
+
+  printf("STATUS:\n");
   MM_log_stats();
-  printf("---------------\n");
+  printf("END STATUS\n");
 
   // Log memory stats after all blocks have been freed (should show no allocated
   // blocks)
   mmfree(leaked);
+  printf("STATUS:\n");
   MM_log_stats();
+  printf("END STATUS\n");
 }
 
 void loop_test() {
   int K = 10;
 
   void* ptr_list = mmnew(K * sizeof(void*));
-  printf("---------------\n");
   for (int i = 0; i < K; ++i) {
     ((void**)ptr_list)[i] = mmnew(128);
   }
-  printf("---------------\n");
-
   for (int i = 0; i < K; ++i) {
     mmfree(((void**)ptr_list)[i]);
   }
-  printf("---------------\n");
+  printf("STATUS:\n");
+  MM_log_stats();
+  printf("END STATUS\n");
 
-  MM_log_stats();
-  printf("---------------\n");
   mmfree(ptr_list);
+
+  printf("STATUS:\n");
   MM_log_stats();
+  printf("END STATUS\n");
 }
 
 int main(int argc, char* argv[]) {
@@ -55,13 +59,13 @@ int main(int argc, char* argv[]) {
   // Initialize monitor with trace enabled
   MM_init(print_func, 1);
 
-  // Test and log memory usage
-  printf("+++++++++++++++\n");
+  printf("simple test:\n");
   simple_test();
-  printf("+++++++++++++++\n");
-  printf("+++++++++++++++\n");
+  printf("end simple test\n");
+
+  printf("loop test:\n");
   loop_test();
-  printf("+++++++++++++++\n");
+  printf("end loop test\n");
 
   // Terminate monitor
   MM_term();
